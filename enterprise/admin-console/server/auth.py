@@ -16,8 +16,8 @@ from dataclasses import dataclass
 JWT_SECRET = os.environ.get("JWT_SECRET", "")
 if not JWT_SECRET:
     import sys
-    print("ERROR: JWT_SECRET environment variable not set. Generate one with: openssl rand -hex 32", file=sys.stderr)
-    JWT_SECRET = "dev-only-" + hashlib.sha256(os.urandom(16)).hexdigest()[:32]
+    print("FATAL: JWT_SECRET environment variable not set. Generate one with: openssl rand -hex 32", file=sys.stderr)
+    sys.exit(1)
 JWT_EXPIRY_HOURS = 24
 
 

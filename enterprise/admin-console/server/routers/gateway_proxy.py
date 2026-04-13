@@ -66,7 +66,9 @@ def _require_employee_auth(authorization: str) -> _UserInfo:
             Name=f"/openclaw/{stack}/jwt-secret", WithDecryption=True
         )["Parameter"]["Value"]
     except Exception:
-        secret = os.environ.get("JWT_SECRET", "dev-secret")
+        secret = os.environ.get("JWT_SECRET", "")
+        if not secret:
+            raise HTTPException(503, "JWT validation unavailable: JWT_SECRET not configured")
     try:
         parts = token.split(".")
         payload_b64 = parts[1] + "=" * (4 - len(parts[1]) % 4)
