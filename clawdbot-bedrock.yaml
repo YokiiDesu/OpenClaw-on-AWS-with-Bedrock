@@ -362,7 +362,8 @@ Resources:
             Statement:
               - Effect: Allow
                 Action:
-                  - 'bedrock-mantle:*'
+                  - 'bedrock-mantle:InvokeModel'
+                  - 'bedrock-mantle:InvokeModelWithResponseStream'
                 Resource: '*'
         - PolicyName: SSMParameterPolicy
           PolicyDocument:
@@ -924,6 +925,11 @@ Resources:
       InstanceType: !Ref InstanceType
       KeyName: !If [HasKeyPair, !Ref KeyPairName, !Ref "AWS::NoValue"]
       IamInstanceProfile: !Ref OpenClawInstanceProfile
+      Monitoring: true
+      MetadataOptions:
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+        InstanceMetadataTags: enabled
       Volumes:
         - Device: /dev/sdf
           VolumeId: !If [ProtectData, !Ref OpenClawDataVolumeRetained, !Ref OpenClawDataVolumeNotRetained]
@@ -939,6 +945,7 @@ Resources:
             VolumeSize: 30
             VolumeType: gp3
             DeleteOnTermination: true
+            Encrypted: true
       UserData:
         Fn::Base64: !Sub |
           #!/bin/bash
@@ -961,6 +968,101 @@ Resources:
       Tags:
         - Key: Name
           Value: !Sub "${AWS::StackName}-instance"
+
+  # ==================== CloudWatch Monitoring ====================
+  OpenClawBootstrapLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/openclaw/${AWS::StackName}/bootstrap"
+      RetentionInDays: 30
+
+  OpenClawAlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${AWS::StackName}-alerts"
+      DisplayName: OpenClaw Alerts
+
+  OpenClawCPUAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-high-cpu"
+      AlarmDescription: "EC2 CPU utilization above 80% for 10 minutes"
+      MetricName: CPUUtilization
+      Namespace: AWS/EC2
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 80
+      ComparisonOperator: GreaterThanThreshold
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref OpenClawInstance
+      AlarmActions:
+        - !Ref OpenClawAlertTopic
+      TreatMissingData: notBreaching
+
+  OpenClawStatusAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-status-check-failed"
+      AlarmDescription: "EC2 instance status check failed — triggers auto-recovery"
+      MetricName: StatusCheckFailed_System
+      Namespace: AWS/EC2
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref OpenClawInstance
+      AlarmActions:
+        - !Sub "arn:aws:automate:${AWS::Region}:ec2:recover"
+        - !Ref OpenClawAlertTopic
+      TreatMissingData: notBreaching
+
+  # ==================== VPC Flow Logs ====================
+  VPCFlowLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/vpc/flowlogs/${AWS::StackName}"
+      RetentionInDays: 30
+
+  VPCFlowLogRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: vpc-flow-logs.amazonaws.com
+            Action: 'sts:AssumeRole'
+      Policies:
+        - PolicyName: VPCFlowLogPolicy
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - 'logs:CreateLogStream'
+                  - 'logs:PutLogEvents'
+                  - 'logs:DescribeLogGroups'
+                  - 'logs:DescribeLogStreams'
+                Resource: !GetAtt VPCFlowLogGroup.Arn
+
+  VPCFlowLog:
+    Type: AWS::EC2::FlowLog
+    Properties:
+      ResourceType: VPC
+      ResourceId: !Ref OpenClawVPC
+      TrafficType: REJECT
+      LogDestinationType: cloud-watch-logs
+      LogGroupName: !Ref VPCFlowLogGroup
+      DeliverLogsPermissionArn: !GetAtt VPCFlowLogRole.Arn
+      Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-vpc-flowlog"
 
 Outputs:
   Step1InstallSSMPlugin:
@@ -1016,3 +1118,15 @@ Outputs:
     Condition: DeleteData
     Description: "Data volume ID (deleted with stack)"
     Value: !Ref OpenClawDataVolumeNotRetained
+
+  AlertTopicArn:
+    Description: "SNS topic ARN for CloudWatch alarms — subscribe your email to receive alerts"
+    Value: !Ref OpenClawAlertTopic
+
+  BootstrapLogGroupName:
+    Description: "CloudWatch Log Group for instance bootstrap logs"
+    Value: !Ref OpenClawBootstrapLogGroup
+
+  VPCFlowLogGroupName:
+    Description: "CloudWatch Log Group for VPC rejected-traffic flow logs"
+    Value: !Ref VPCFlowLogGroup
