@@ -87,14 +87,14 @@ async function checkImBinding(channel, userId) {
         });
       });
       req.on('error', () => resolve({ bound: false }));
-      req.setTimeout(3000, () => { req.destroy(); resolve({ bound: true }); }); // fail open on timeout
+      req.setTimeout(3000, () => { req.destroy(); resolve({ bound: false }); }); // fail closed on timeout
       req.end();
     });
     const entry = { ...result, expiresAt: Date.now() + _BINDING_CACHE_TTL };
     _bindingCache.set(key, entry);
     return entry;
   } catch {
-    return { bound: true }; // fail open — better to respond than to silently drop
+    return { bound: false }; // fail closed — deny on error, operator must investigate
   }
 }
 

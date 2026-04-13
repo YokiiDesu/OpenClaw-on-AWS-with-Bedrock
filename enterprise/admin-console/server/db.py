@@ -15,7 +15,7 @@ from botocore.exceptions import ClientError
 
 TABLE_NAME = os.environ.get("DYNAMODB_TABLE") or os.environ.get("STACK_NAME", "openclaw")
 AWS_REGION = os.environ.get("DYNAMODB_REGION", os.environ.get("AWS_REGION", "us-east-1"))
-ORG_PK = "ORG#acme"
+ORG_PK = "ORG#" + os.environ.get("ORG_ID", "acme")
 
 _table = None
 

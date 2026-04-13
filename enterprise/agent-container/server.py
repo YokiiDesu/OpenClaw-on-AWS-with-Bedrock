@@ -41,8 +41,10 @@ def _find_openclaw() -> str:
     for p in _OPENCLAW_CANDIDATES:
         if os.path.isfile(p):
             return p
-    # fallback: hope it's on PATH
-    return "openclaw"
+    raise RuntimeError(
+        f"openclaw binary not found in any of {_OPENCLAW_CANDIDATES}. "
+        "Ensure the container image includes openclaw installed at a known path."
+    )
 
 
 OPENCLAW_BIN = _find_openclaw()

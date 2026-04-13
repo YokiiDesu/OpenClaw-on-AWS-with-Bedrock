@@ -962,6 +962,71 @@ Resources:
         - Key: Name
           Value: !Sub "${AWS::StackName}-instance"
 
+  # =========================================================================
+  # CloudWatch Monitoring
+  # =========================================================================
+
+  OpenClawLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/openclaw/${AWS::StackName}"
+      RetentionInDays: 30
+
+  OpenClawCPUAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-high-cpu"
+      AlarmDescription: "OpenClaw instance CPU utilisation above 85% for 10 minutes"
+      MetricName: CPUUtilization
+      Namespace: AWS/EC2
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 85
+      ComparisonOperator: GreaterThanThreshold
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref OpenClawInstance
+      TreatMissingData: notBreaching
+
+  OpenClawDiskAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-low-disk"
+      AlarmDescription: "OpenClaw instance disk available below 2 GB"
+      MetricName: disk_free
+      Namespace: CWAgent
+      Statistic: Average
+      Period: 300
+      EvaluationPeriods: 2
+      Threshold: 2147483648
+      ComparisonOperator: LessThanThreshold
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref OpenClawInstance
+        - Name: path
+          Value: /
+        - Name: fstype
+          Value: ext4
+      TreatMissingData: notBreaching
+
+  OpenClawStatusAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-instance-status"
+      AlarmDescription: "OpenClaw EC2 instance status check failed"
+      MetricName: StatusCheckFailed
+      Namespace: AWS/EC2
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Dimensions:
+        - Name: InstanceId
+          Value: !Ref OpenClawInstance
+      TreatMissingData: notBreaching
+
 Outputs:
   Step1InstallSSMPlugin:
     Description: "STEP 1: Install SSM Session Manager Plugin on your local computer (Option 2: go to EC2 Console > right-click instance > Connect > Session Manager to get a shell, then run 'sudo su - ubuntu && openclaw gateway status' to set up IM channels)"

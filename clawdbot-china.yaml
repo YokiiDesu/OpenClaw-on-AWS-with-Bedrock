@@ -96,6 +96,8 @@ Parameters:
       - "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B"
       - "deepseek-ai/DeepSeek-R1-Distill-Qwen-14B"
 
+  # SECURITY NOTE: This parameter value is stored in CloudFormation stack history.
+  # For production, retrieve the key from AWS Secrets Manager in UserData instead.
   LLMApiKey:
     Type: String
     NoEcho: true
